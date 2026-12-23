@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -87,9 +88,14 @@ def test_example_tfvars_stop_recommending_latest_image_tags_and_include_worker_c
     assert "worker_ecs_image_uri" in prod_example
 
 
+def _collapse_spaces(text: str) -> str:
+    # terraform fmt pads "=" to align it, so exact spacing is not meaningful.
+    return re.sub(r" +", " ", text)
+
+
 def test_managed_ecr_outputs_remain_available_for_ci_even_before_runtime_enablement():
-    api_ecs = Path("infrastructure/aws_api_ecs.tf").read_text(encoding="utf-8")
-    ecs = Path("infrastructure/aws_ecs.tf").read_text(encoding="utf-8")
+    api_ecs = _collapse_spaces(Path("infrastructure/aws_api_ecs.tf").read_text(encoding="utf-8"))
+    ecs = _collapse_spaces(Path("infrastructure/aws_ecs.tf").read_text(encoding="utf-8"))
     outputs = Path("infrastructure/outputs.tf").read_text(encoding="utf-8")
 
     assert 'api_ecs_managed_image_enabled = trim(var.api_ecs_image_uri, " ") == ""' in api_ecs

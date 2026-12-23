@@ -39,14 +39,14 @@ parent_route53_delegation_enabled = true
 # contract is designed.
 customer_documents_bucket_enabled = true
 customer_documents_force_destroy  = false
-bedrock_runtime_access_enabled     = false
-bedrock_allowed_model_arns         = []
+bedrock_runtime_access_enabled    = false
+bedrock_allowed_model_arns        = []
 
 # GitHub Actions OIDC bootstrap. If the account already has the GitHub OIDC
 # provider, set github_oidc_manage_provider=false and provide its ARN instead.
 github_oidc_deploy_role_enabled = true
-github_oidc_manage_provider      = true
-github_environment_name          = "dev"
+github_oidc_manage_provider     = true
+github_environment_name         = "dev"
 
 cors_allowed_origins = [
   "http://localhost:5173",

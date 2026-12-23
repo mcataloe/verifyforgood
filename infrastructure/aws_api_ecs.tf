@@ -129,7 +129,7 @@ resource "aws_ecr_repository" "api" {
   count = local.api_ecs_managed_image_enabled ? 1 : 0
 
   name                 = local.api_ecr_repository_name
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
     scan_on_push = true

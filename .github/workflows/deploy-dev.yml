@@ -120,17 +120,22 @@ jobs:
           API_REPOSITORY_URL="$(terraform -chdir=infrastructure output -raw api_ecr_repository_url)"
           INGEST_REPOSITORY_URL="$(terraform -chdir=infrastructure output -raw monthly_ingest_worker_ecr_repository_url)"
 
-          docker build \
-            --file backend/customer-api/Dockerfile \
-            --tag "${API_REPOSITORY_URL}:${DEPLOY_SHA}" \
-            .
-          docker push "${API_REPOSITORY_URL}:${DEPLOY_SHA}"
+          # Repositories use immutable tags, so a rerun for the same commit keeps
+          # the image that is already published.
+          build_and_push() {
+            local repository_url="$1" dockerfile="$2"
+            if aws ecr describe-images \
+              --repository-name "${repository_url#*/}" \
+              --image-ids "imageTag=${DEPLOY_SHA}" >/dev/null 2>&1; then
+              echo "${repository_url}:${DEPLOY_SHA} is already published."
+              return
+            fi
+            docker build --file "${dockerfile}" --tag "${repository_url}:${DEPLOY_SHA}" .
+            docker push "${repository_url}:${DEPLOY_SHA}"
+          }
 
-          docker build \
-            --file backend/ingest/federal/Dockerfile \
-            --tag "${INGEST_REPOSITORY_URL}:${DEPLOY_SHA}" \
-            .
-          docker push "${INGEST_REPOSITORY_URL}:${DEPLOY_SHA}"
+          build_and_push "${API_REPOSITORY_URL}" backend/customer-api/Dockerfile
+          build_and_push "${INGEST_REPOSITORY_URL}" backend/ingest/federal/Dockerfile
 
       - name: Plan dev infrastructure and application deployment
         run: |

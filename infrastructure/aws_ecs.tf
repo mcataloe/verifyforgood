@@ -1,4 +1,4 @@
-﻿locals {
+locals {
   worker_ecs_managed_image_enabled = trim(var.worker_ecs_image_uri, " ") == ""
   worker_ecs_image_uri_resolved = trim(var.worker_ecs_image_uri, " ") != "" ? trim(var.worker_ecs_image_uri, " ") : (
     local.worker_ecs_managed_image_enabled ? "${aws_ecr_repository.worker[0].repository_url}:${var.worker_ecs_image_tag}" : ""
@@ -66,7 +66,7 @@
     name => value if !contains(keys(local.worker_ecs_secret_arns_resolved), name)
   }
 
-  monthly_ingest_managed_image_enabled = trim(var.monthly_ingest_worker_image_uri, " ") == ""
+  monthly_ingest_managed_image_enabled           = trim(var.monthly_ingest_worker_image_uri, " ") == ""
   monthly_ingest_managed_task_definition_enabled = trim(var.monthly_ingest_task_definition_arn, " ") == ""
   monthly_ingest_task_execution_role_arn_resolved = trim(var.monthly_ingest_task_execution_role_arn, " ") != "" ? trim(var.monthly_ingest_task_execution_role_arn, " ") : (
     local.monthly_ingest_managed_task_definition_enabled ? aws_iam_role.monthly_ingest_task_execution[0].arn : ""
@@ -89,7 +89,7 @@ resource "aws_ecr_repository" "worker" {
   count = local.worker_ecs_managed_image_enabled ? 1 : 0
 
   name                 = local.worker_ecr_repository_name
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
     scan_on_push = true
@@ -131,13 +131,13 @@ resource "aws_iam_role" "worker_task_execution" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [ {
+    Statement = [{
       Action = "sts:AssumeRole"
       Effect = "Allow"
       Principal = {
         Service = "ecs-tasks.amazonaws.com"
       }
-    } ]
+    }]
   })
 }
 
@@ -172,9 +172,9 @@ resource "aws_iam_role_policy" "worker_task_execution_secrets" {
       ] : [],
       length(var.worker_ecs_secret_kms_key_arns) > 0 ? [
         {
-          Sid    = "WorkerTaskExecutionSecretDecrypt"
-          Effect = "Allow"
-          Action = ["kms:Decrypt"]
+          Sid      = "WorkerTaskExecutionSecretDecrypt"
+          Effect   = "Allow"
+          Action   = ["kms:Decrypt"]
           Resource = var.worker_ecs_secret_kms_key_arns
         }
       ] : [],
@@ -189,13 +189,13 @@ resource "aws_iam_role" "worker_task" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [ {
+    Statement = [{
       Action = "sts:AssumeRole"
       Effect = "Allow"
       Principal = {
         Service = "ecs-tasks.amazonaws.com"
       }
-    } ]
+    }]
   })
 }
 
@@ -311,7 +311,7 @@ resource "aws_ecr_repository" "monthly_ingest_worker" {
   count = local.monthly_ingest_managed_image_enabled ? 1 : 0
 
   name                 = local.monthly_ingest_worker_repository_name
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
     scan_on_push = true
@@ -430,9 +430,9 @@ resource "aws_ecs_task_definition" "monthly_ingest_worker" {
 
   container_definitions = jsonencode([
     {
-      name      = trim(var.monthly_ingest_container_name, " ")
-      image     = local.monthly_ingest_worker_image_uri_resolved
-      essential = true
+      name       = trim(var.monthly_ingest_container_name, " ")
+      image      = local.monthly_ingest_worker_image_uri_resolved
+      essential  = true
       entryPoint = ["python", "-m", "verification.backend.ingest.federal.cli"]
       command    = ["ecs-run"]
       environment = [
