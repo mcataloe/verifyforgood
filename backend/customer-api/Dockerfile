@@ -11,7 +11,7 @@ COPY infrastructure/requirements-api.txt /app/infrastructure/requirements-api.tx
 
 RUN python -m pip install --no-cache-dir --upgrade pip && \
     python -m pip install --no-cache-dir -r /app/infrastructure/requirements-api.txt && \
-    python -m pip uninstall --yes setuptools wheel
+    python -m pip uninstall --yes setuptools wheel pip
 
 COPY backend/customer-api/src /app/backend/customer-api/src
 COPY backend/shared/src /app/backend/shared/src
