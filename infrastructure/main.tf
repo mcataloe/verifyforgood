@@ -304,6 +304,9 @@ locals {
   common_tags = local.platform_common_tags
 }
 
+# Holds only query results over published IRS data, so S3's default encryption is enough.
+# Use a customer managed key before querying any private data here.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "athena_results" {
   bucket = local.athena_results_bucket_name
   tags   = local.platform_common_tags
@@ -327,6 +330,10 @@ resource "aws_athena_workgroup" "eo_bmf" {
 
     result_configuration {
       output_location = "s3://${aws_s3_bucket.athena_results.bucket}/results/"
+
+      encryption_configuration {
+        encryption_option = "SSE_S3"
+      }
     }
   }
 
