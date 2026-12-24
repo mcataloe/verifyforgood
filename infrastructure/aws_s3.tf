@@ -2,6 +2,9 @@
 # S3 BUCKET FOR IRS DATA
 #############################################
 
+# Holds only data the IRS publishes, so S3's default encryption is enough.
+# Use a customer managed key before storing any private data here.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "irs_data" {
   bucket        = local.source_data_bucket_name
   force_destroy = var.environment != "prod"
