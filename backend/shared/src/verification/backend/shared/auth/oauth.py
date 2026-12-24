@@ -187,11 +187,13 @@ def authenticate_signed_access_token(
     now_epoch: int | None = None,
 ) -> OAuthClientPrincipal:
     payload_segment, signature_segment = _split_signed_token(token)
-    payload_bytes = _base64url_decode(payload_segment)
     try:
-        payload = json.loads(payload_bytes.decode("utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(_base64url_decode(payload_segment).decode("utf-8"))
+        presented_signature = _base64url_decode(signature_segment)
+    except ValueError as exc:  # Covers bad base64, bad UTF-8 and bad JSON.
         raise AuthenticationError("Invalid bearer token") from exc
+    if not isinstance(payload, dict):
+        raise AuthenticationError("Invalid bearer token")
 
     client_id = str(payload.get("sub") or "")
     if not client_id:
@@ -207,7 +209,6 @@ def authenticate_signed_access_token(
         payload_segment.encode("utf-8"),
         hashlib.sha256,
     ).digest()
-    presented_signature = _base64url_decode(signature_segment)
     if not hmac.compare_digest(expected_signature, presented_signature):
         raise AuthenticationError("Invalid bearer token")
 
