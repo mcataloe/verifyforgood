@@ -22,13 +22,15 @@ BIGINT_FOREIGN_KEY = sa.BigInteger().with_variant(sa.Integer(), "sqlite")
 
 
 def upgrade() -> None:
-    op.alter_column(
-        "alembic_version_nonprofit",
-        "version_num",
-        existing_type=sa.String(length=32),
-        type_=sa.String(length=128),
-        existing_nullable=False,
-    )
+    # SQLite doesn't enforce VARCHAR lengths and can't alter a column in place.
+    if op.get_context().dialect.name != "sqlite":
+        op.alter_column(
+            "alembic_version_nonprofit",
+            "version_num",
+            existing_type=sa.String(length=32),
+            type_=sa.String(length=128),
+            existing_nullable=False,
+        )
 
     op.create_table(
         "nonprofit_detail_snapshots",
