@@ -84,7 +84,13 @@ def test_organization_verification_neutral_name_matches_legacy_behavior():
     neutral = verify_organization(client, OrganizationVerificationInput(ein="123456789"))
     legacy = legacy_verify_nonprofit(client, OrganizationVerificationInput(ein="123456789"))
 
-    assert neutral == legacy
+    # Each call stamps its own generation time, so compare everything else.
+    neutral_status, neutral_payload = neutral
+    legacy_status, legacy_payload = legacy
+    assert neutral_payload["evidence"].pop("generated_at")
+    assert legacy_payload["evidence"].pop("generated_at")
+    assert neutral_status == legacy_status
+    assert neutral_payload == legacy_payload
 
 
 def test_compliance_interpretation_neutral_name_matches_legacy_behavior():

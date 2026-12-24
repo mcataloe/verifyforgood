@@ -63,7 +63,7 @@ def test_docs_describe_gitlab_pipeline_commit_sha_rollout_and_ingest_compatibili
     assert "managed ECR repositories must exist in Terraform state" in infra_readme
     assert "CI publish" in infra_readme
 
-    assert "GitLab CI now builds all three backend runtime images" in backend_readme
+    assert "GitLab CI now builds the three existing backend runtime images" in backend_readme
 
 
 def test_example_tfvars_stop_recommending_latest_image_tags_and_include_worker_controls():

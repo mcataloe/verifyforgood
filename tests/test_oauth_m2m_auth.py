@@ -5,6 +5,7 @@ import json
 import sys
 from types import SimpleNamespace
 
+from customer_accounts_support import use_customer_accounts_database
 from verification.backend.shared.auth import InMemoryUsageStore, build_api_key_record, build_oauth_client_record, build_oauth_token_record
 from verification.backend.shared.auth.errors import AuthenticationError
 from verification.backend.shared.auth.oauth import StaticOAuthClientStore, StaticOAuthTokenStore, authenticate_bearer_token, authenticate_oauth_client_credentials
@@ -112,7 +113,8 @@ def test_oauth_client_credentials_issue_signed_access_token():
     assert bearer_principal.client_id == "client_1"
 
 
-def test_scope_enforcement_for_oauth(monkeypatch):
+def test_scope_enforcement_for_oauth(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     token, record = build_oauth_token_record(
@@ -145,7 +147,8 @@ def test_scope_enforcement_for_oauth(monkeypatch):
     assert response["statusCode"] == 403
 
 
-def test_oauth_token_endpoint_returns_access_token(monkeypatch):
+def test_oauth_token_endpoint_returns_access_token(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     client_secret, client_record = build_oauth_client_record(
@@ -180,7 +183,8 @@ def test_oauth_token_endpoint_returns_access_token(monkeypatch):
     assert body["expires_in"] == 3600
 
 
-def test_coexistence_api_key_and_oauth(monkeypatch):
+def test_coexistence_api_key_and_oauth(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     api_key, key_record = build_api_key_record(
@@ -233,3 +237,39 @@ def test_coexistence_api_key_and_oauth(monkeypatch):
     assert oauth_response["statusCode"] == 403
 
 
+def test_nonprofit_route_recognizes_oauth_tokens_without_granting_access(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
+    monkeypatch.setenv("API_AUTH_ENABLED", "true")
+    monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
+    static_token, token_record = build_oauth_token_record(
+        client_id="client_1",
+        token="oauth-secret",
+        account_id="acct_1",
+        workspace_id="ws_1",
+        scopes=["verify:read"],
+        plan_id="growth",
+    )
+    monkeypatch.setenv("API_KEY_RECORDS_JSON", "[]")
+    monkeypatch.setenv("OAUTH_TOKEN_RECORDS_JSON", json.dumps([token_record.__dict__]))
+    monkeypatch.setenv("OAUTH_CLIENT_RECORDS_JSON", "[]")
+    sys.modules.pop("verification.backend.customer.api.runtime", None)
+    module = importlib.import_module("verification.backend.customer.api.runtime")
+
+    def lookup(headers):
+        return module.handle_api_event(
+            {"httpMethod": "GET", "resource": "/v1/nonprofit/{ein}", "pathParameters": {"ein": "123456789"}, "headers": headers},
+            None,
+        )
+
+    unlinked = lookup({"Authorization": f"Bearer {static_token}"})
+    claimed_organization = lookup(
+        {"Authorization": f"Bearer {static_token}", "X-Portal-Account-Id": "1", "X-Portal-Workspace-Id": "1"}
+    )
+    forged = lookup({"Authorization": "Bearer oct_forged.signature"})
+
+    assert unlinked["statusCode"] == 403
+    assert json.loads(unlinked["body"])["errors"][0]["message"] == (
+        "Organization-scoped authentication is required for nonprofit queries"
+    )
+    assert claimed_organization["statusCode"] == 403
+    assert forged["statusCode"] == 401

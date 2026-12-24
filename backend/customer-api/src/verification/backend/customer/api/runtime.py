@@ -1161,7 +1161,9 @@ def _resolve_organization_tenant_context(
     headers = event.get("headers") or {}
     authorization = str(_get_header(headers, "authorization") or "").strip()
     has_current_org_headers = bool(_get_header(headers, "x-portal-account-id") or _get_header(headers, "x-portal-workspace-id"))
-    if authorization.lower().startswith("bearer ") or _resolve_portal_auth_token(headers, allow_missing=True) is not None:
+    if not _is_oauth_client_authorization(authorization) and (
+        authorization.lower().startswith("bearer ") or _resolve_portal_auth_token(headers, allow_missing=True) is not None
+    ):
         if not has_current_org_headers:
             token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else str(_resolve_portal_auth_token(headers, allow_missing=True) or "")
             _get_portal_auth_service().get_current_user(f"Bearer {token}")
@@ -1182,6 +1184,16 @@ def _resolve_organization_tenant_context(
         raise AuthorizationError("Portal session authentication is required for this organization route")
     _attach_tenant_context(event, auth_context, tenant_context)
     return auth_context, tenant_context
+
+
+def _is_oauth_client_authorization(authorization: str) -> bool:
+    """Tell an OAuth client's bearer token from a portal session token. The auth provider still validates it."""
+    if not (_env_bool("API_AUTH_ENABLED") and _env_bool("OAUTH_M2M_ENABLED")):
+        return False
+    if not authorization.lower().startswith("bearer "):
+        return False
+    token = authorization[7:].strip()
+    return token.startswith("oct_") or _load_runtime_oauth_token_store().find_by_token(token) is not None
 
 
 def _resolve_portal_auth_token(headers: dict[str, Any], *, allow_missing: bool = False) -> str | None:

@@ -34,7 +34,15 @@ def test_workspace_manifest_defines_expected_workspaces_and_scripts():
     manifest = _load_json(FRONTEND_ROOT / "package.json")
 
     assert manifest["private"] is True
-    assert manifest["workspaces"] == ["docs", "marketing", "portal", "shared/*"]
+    assert manifest["packageManager"].startswith("pnpm@")
+
+    pnpm_workspace = (FRONTEND_ROOT / "pnpm-workspace.yaml").read_text(encoding="utf-8")
+    packages = [
+        line.strip().removeprefix("- ").strip('"')
+        for line in pnpm_workspace.splitlines()
+        if line.strip().startswith("- ")
+    ]
+    assert packages == ["docs", "marketing", "portal", "shared/*"]
 
     scripts = manifest["scripts"]
     assert "dev:docs" in scripts

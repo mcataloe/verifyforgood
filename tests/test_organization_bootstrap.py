@@ -1,32 +1,25 @@
 ﻿from __future__ import annotations
 
-import importlib
 import json
-import sys
 
 import pytest
 
+from customer_accounts_support import build_repositories, load_runtime_module
 from verification.backend.shared.customer_accounts import (
-    DynamoMembershipRepository,
-    DynamoOrganizationRepository,
-    DynamoUserRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
     OrganizationCreateRequest,
     OrganizationDeleteRequest,
     OrganizationService,
     AuditEventType,
     AuditLogService,
-    DynamoAuditLogRepository,
     UserRecord,
 )
 from verification.backend.shared.identity_access import AuthService, BcryptPasswordHasher, HmacBearerTokenCodec, UserCreateRequest
 
 
-def _seed_user_and_token(table: FakeIdentityDynamoTable):
-    resource = FakeIdentityDynamoResource(table)
+def _seed_user_and_token(tmp_path):
+    repositories = build_repositories(tmp_path)
     auth_service = AuthService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
+        users=repositories.users,
         password_hasher=BcryptPasswordHasher(),
         token_codec=HmacBearerTokenCodec(secret="test-secret"),
     )
@@ -37,16 +30,15 @@ def _seed_user_and_token(table: FakeIdentityDynamoTable):
             full_name="Creator User",
         )
     )
-    return resource, session
+    return repositories, session
 
 
-def test_organization_creation_service_bootstraps_admin_membership():
-    table = FakeIdentityDynamoTable()
-    resource, session = _seed_user_and_token(table)
+def test_organization_creation_service_bootstraps_admin_membership(tmp_path):
+    repositories, session = _seed_user_and_token(tmp_path)
     service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
     )
 
     created = service.create_organization(
@@ -54,7 +46,7 @@ def test_organization_creation_service_bootstraps_admin_membership():
         request=OrganizationCreateRequest(name="Verify For Good Org"),
     )
 
-    memberships = DynamoMembershipRepository(dynamodb_resource=resource).list_for_user(session.user.user_id)
+    memberships = repositories.memberships.list_for_user(session.user.user_id)
 
     assert created.organization_name == "Verify For Good Org"
     assert created.slug == "verify-for-good-org"
@@ -65,13 +57,12 @@ def test_organization_creation_service_bootstraps_admin_membership():
     assert memberships[0].role.value == "admin"
 
 
-def test_organization_creation_service_rejects_duplicate_slug():
-    table = FakeIdentityDynamoTable()
-    resource, session = _seed_user_and_token(table)
+def test_organization_creation_service_rejects_duplicate_slug(tmp_path):
+    repositories, session = _seed_user_and_token(tmp_path)
     service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
     )
     service.create_organization(
         creator_user_id=session.user.user_id,
@@ -85,14 +76,13 @@ def test_organization_creation_service_rejects_duplicate_slug():
         )
 
 
-def test_organization_delete_service_soft_deletes_and_records_audit_event():
-    table = FakeIdentityDynamoTable()
-    resource, session = _seed_user_and_token(table)
-    audits = DynamoAuditLogRepository(dynamodb_resource=resource)
+def test_organization_delete_service_soft_deletes_and_records_audit_event(tmp_path):
+    repositories, session = _seed_user_and_token(tmp_path)
+    audits = repositories.audits
     service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
         audit_log_service=AuditLogService(repository=audits),
     )
     created = service.create_organization(
@@ -106,7 +96,7 @@ def test_organization_delete_service_soft_deletes_and_records_audit_event():
         request=OrganizationDeleteRequest(slug=created.slug),
     )
 
-    organizations = DynamoOrganizationRepository(dynamodb_resource=resource)
+    organizations = repositories.organizations
     audit_items = audits.list_for_organization(created.organization_id)
 
     assert deleted.organization_id == created.organization_id
@@ -118,13 +108,12 @@ def test_organization_delete_service_soft_deletes_and_records_audit_event():
     )
 
 
-def test_organization_delete_service_requires_matching_slug_confirmation():
-    table = FakeIdentityDynamoTable()
-    resource, session = _seed_user_and_token(table)
+def test_organization_delete_service_requires_matching_slug_confirmation(tmp_path):
+    repositories, session = _seed_user_and_token(tmp_path)
     service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
     )
     created = service.create_organization(
         creator_user_id=session.user.user_id,
@@ -139,20 +128,8 @@ def test_organization_delete_service_requires_matching_slug_confirmation():
         )
 
 
-def test_post_organizations_bootstraps_admin_membership(monkeypatch):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
+def test_post_organizations_bootstraps_admin_membership(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
 
     register_response = module.handle_api_event(
         {
@@ -196,20 +173,8 @@ def test_post_organizations_bootstraps_admin_membership(monkeypatch):
     assert payload["data"]["membership"]["role"] == "admin"
 
 
-def test_delete_current_organization_soft_deletes_and_returns_success(monkeypatch):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
+def test_delete_current_organization_soft_deletes_and_returns_success(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
 
     register_response = module.handle_api_event(
         {

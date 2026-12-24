@@ -34,7 +34,7 @@ def test_portal_shell_has_expected_source_structure():
         PORTAL_ROOT / "src" / "components" / "feedback" / "PortalEmptyState.tsx"
     ).exists()
     assert (PORTAL_ROOT / "src" / "pages" / "DashboardPage.tsx").exists()
-    assert (PORTAL_ROOT / "src" / "pages" / "WorkspacePage.tsx").exists()
+    assert (PORTAL_ROOT / "src" / "pages" / "NonprofitSearchPage.tsx").exists()
     assert (PORTAL_ROOT / "src" / "pages" / "ApiAccessPage.tsx").exists()
     assert (PORTAL_ROOT / "src" / "pages" / "BillingPage.tsx").exists()
     assert (PORTAL_ROOT / "src" / "pages" / "SettingsPage.tsx").exists()

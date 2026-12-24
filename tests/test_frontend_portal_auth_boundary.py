@@ -18,10 +18,13 @@ def test_portal_routes_define_public_sign_in_and_protected_areas():
     portal_routes = (PORTAL_ROOT / "src" / "app" / "portalRoutes.ts").read_text(
         encoding="utf-8"
     )
+    route_catalog = (
+        PORTAL_ROOT / "src" / "app" / "portalRouteCatalog.ts"
+    ).read_text(encoding="utf-8")
 
-    assert 'key: "sign-in"' in portal_routes
-    assert 'access: "public"' in portal_routes
-    assert 'access: "protected"' in portal_routes
+    assert 'key: "sign-in"' in route_catalog
+    assert 'access: "public"' in route_catalog
+    assert 'access: "protected"' in route_catalog
     assert "rememberPortalReturnTo" in portal_routes
     assert "consumePortalReturnTo" in portal_routes
 
@@ -46,7 +49,8 @@ def test_portal_readme_documents_auth_boundary_and_future_evolution():
 
     assert "auth boundary" in readme
     assert "sign-in" in readme
-    assert "mock browser session" in readme
+    assert "backend portal auth endpoints" in readme
+    assert "get /v1/auth/me" in readme
     assert "oauth/token" in readme
     assert "public route" in readme
     assert "protected routes" in readme

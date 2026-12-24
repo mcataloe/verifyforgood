@@ -1,40 +1,16 @@
 ﻿from __future__ import annotations
 
-import importlib
 import json
-import sys
 
+from customer_accounts_support import load_runtime_module
 from verification.backend.shared.auth import InMemoryUsageStore
 from verification.backend.shared.platform.auth import ApiKeyQuotaMeteringHook
 from verification.backend.shared.billing_usage import monthly_period_for
 from verification.backend.shared.customer_accounts import (
-    DynamoOrganizationRepository,
-    DynamoInvitationRepository,
-    DynamoUsageRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
     InvitationRecord,
     InvitationStatus,
     MembershipRole,
 )
-
-
-def _load_module_with_identity_store(monkeypatch):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
-    module.portal_membership_service = None
-    return module, resource
 
 
 def _response_body(response):
@@ -120,8 +96,8 @@ def _accept_invitation(module, *, access_token: str, token: str):
     return response, _response_body(response)
 
 
-def test_get_current_members_lists_bootstrap_admin(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_get_current_members_lists_bootstrap_admin(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, creator_user = _register_user(module, email="creator@example.com", full_name="Creator User")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -143,8 +119,8 @@ def test_get_current_members_lists_bootstrap_admin(monkeypatch):
     assert payload["data"]["items"][0]["email"] == "creator@example.com"
 
 
-def test_get_current_invitations_lists_pending_and_accepted_records(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_get_current_invitations_lists_pending_and_accepted_records(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator_user = _register_user(module, email="creator@example.com", full_name="Creator User")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -188,8 +164,8 @@ def test_get_current_invitations_lists_pending_and_accepted_records(monkeypatch)
     assert statuses["pending@example.com"] == "pending"
 
 
-def test_non_admin_cannot_modify_membership_state(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_non_admin_cannot_modify_membership_state(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     invite_response, invite_payload = _invite_member(
@@ -224,8 +200,8 @@ def test_non_admin_cannot_modify_membership_state(monkeypatch):
     assert payload["errors"][0]["message"] == "Only organization admins may modify membership state"
 
 
-def test_invitation_token_lookup_and_acceptance_returns_membership_context(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_invitation_token_lookup_and_acceptance_returns_membership_context(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token, name="Team Verify")
     invite_response, invite_payload = _invite_member(
@@ -254,8 +230,8 @@ def test_invitation_token_lookup_and_acceptance_returns_membership_context(monke
     assert payload["data"]["organization"]["organization_name"] == "Team Verify"
 
 
-def test_invitation_acceptance_rejects_email_mismatch(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_invitation_acceptance_rejects_email_mismatch(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     invite_response, invite_payload = _invite_member(
@@ -277,8 +253,8 @@ def test_invitation_acceptance_rejects_email_mismatch(monkeypatch):
     assert payload["errors"][0]["message"] == "Invitation email does not match the authenticated user"
 
 
-def test_duplicate_membership_prevention_rejects_inviting_existing_active_member(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_duplicate_membership_prevention_rejects_inviting_existing_active_member(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     invite_response, invite_payload = _invite_member(
@@ -307,8 +283,8 @@ def test_duplicate_membership_prevention_rejects_inviting_existing_active_member
     assert payload["errors"][0]["message"] == "User is already an active member of this organization"
 
 
-def test_patch_member_updates_role(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_patch_member_updates_role(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     invite_response, invite_payload = _invite_member(
@@ -345,8 +321,8 @@ def test_patch_member_updates_role(monkeypatch):
     assert payload["data"]["status"] == "active"
 
 
-def test_delete_member_removes_membership(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_delete_member_removes_membership(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     invite_response, invite_payload = _invite_member(
@@ -391,8 +367,8 @@ def test_delete_member_removes_membership(monkeypatch):
     assert [item["user_id"] for item in list_payload["data"]["items"]] == [organization["membership"]["user_id"]]
 
 
-def test_current_organization_headers_are_required(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_current_organization_headers_are_required(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     assert organization["organization_id"]
@@ -412,8 +388,8 @@ def test_current_organization_headers_are_required(monkeypatch):
     assert payload["errors"][0]["message"] == "Current organization headers are required"
 
 
-def test_current_members_requires_active_membership(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_current_members_requires_active_membership(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     _, outsider_token, _outsider = _register_user(module, email="outsider@example.com")
@@ -433,8 +409,8 @@ def test_current_members_requires_active_membership(monkeypatch):
     assert payload["errors"][0]["message"] == "Active membership is required for this organization"
 
 
-def test_current_members_rejects_cross_org_header_scope(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_current_members_rejects_cross_org_header_scope(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -457,8 +433,8 @@ def test_current_members_rejects_cross_org_header_scope(monkeypatch):
     assert payload["errors"][0]["message"] == "Current organization headers must identify the same scope"
 
 
-def test_accept_invitation_rejects_duplicate_existing_membership(monkeypatch):
-    module, resource = _load_module_with_identity_store(monkeypatch)
+def test_accept_invitation_rejects_duplicate_existing_membership(monkeypatch, tmp_path):
+    module, repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     _, member_token, member_user = _register_user(module, email="member@example.com")
@@ -476,7 +452,7 @@ def test_accept_invitation_rejects_duplicate_existing_membership(monkeypatch):
     )
     assert first_accept_response["statusCode"] == 200
 
-    repo = DynamoInvitationRepository(dynamodb_resource=resource)
+    repo = repositories.invitations
     invitation = InvitationRecord(
         invitation_id="invite_duplicate",
         organization_id=organization["organization_id"],
@@ -502,9 +478,9 @@ def test_accept_invitation_rejects_duplicate_existing_membership(monkeypatch):
     assert payload["errors"][0]["message"] == "User is already a member of this organization"
 
 
-def test_portal_session_can_query_nonprofit_when_membership_is_active(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
-    module.athena_client = type(
+def test_portal_session_can_query_nonprofit_when_membership_is_active(monkeypatch, tmp_path):
+    module, repositories = load_runtime_module(monkeypatch, tmp_path)
+    module.nonprofit_query_client = type(
         "_Client",
         (),
         {
@@ -549,8 +525,8 @@ def test_portal_session_can_query_nonprofit_when_membership_is_active(monkeypatc
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     usage_service = module.UsageService(
-        organizations=DynamoOrganizationRepository(dynamodb_resource=_resource),
-        usage=DynamoUsageRepository(dynamodb_resource=_resource),
+        organizations=repositories.organizations,
+        usage=repositories.usage,
     )
     module.quota_metering_hook = ApiKeyQuotaMeteringHook(
         InMemoryUsageStore(),
@@ -568,7 +544,7 @@ def test_portal_session_can_query_nonprofit_when_membership_is_active(monkeypatc
         None,
     )
     payload = _response_body(response)
-    usage = DynamoUsageRepository(dynamodb_resource=_resource).list_for_period(organization["organization_id"], monthly_period_for())
+    usage = repositories.usage.list_for_period(organization["organization_id"], monthly_period_for())
 
     assert response["statusCode"] == 200
     assert payload["data"]["organization"]["name"] == "Tenant Query Org"
@@ -579,8 +555,8 @@ def test_portal_session_can_query_nonprofit_when_membership_is_active(monkeypatc
     }
 
 
-def test_portal_session_nonprofit_query_requires_current_org_headers(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_portal_session_nonprofit_query_requires_current_org_headers(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _create_organization(module, access_token=creator_token)
 
@@ -600,8 +576,8 @@ def test_portal_session_nonprofit_query_requires_current_org_headers(monkeypatch
     assert payload["errors"][0]["message"] == "Current organization headers are required"
 
 
-def test_portal_session_nonprofit_query_rejects_non_member(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_portal_session_nonprofit_query_rejects_non_member(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
     _, outsider_token, _outsider = _register_user(module, email="outsider@example.com")

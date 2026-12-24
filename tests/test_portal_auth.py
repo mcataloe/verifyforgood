@@ -1,15 +1,9 @@
 ﻿from __future__ import annotations
 
-import importlib
 import json
-import sys
 
+from customer_accounts_support import build_repositories, load_runtime_module
 from verification.backend.shared.customer_accounts import (
-    DynamoMembershipRepository,
-    DynamoOrganizationRepository,
-    DynamoUserRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
     MembershipRecord,
     MembershipRole,
     MembershipStatus,
@@ -19,30 +13,12 @@ from verification.backend.shared.customer_accounts import (
 )
 
 
-def _load_module_with_identity_store(monkeypatch):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
-    module.portal_organization_context_service = None
-    return module
-
-
 def _response_body(response):
     return json.loads(response["body"])
 
 
-def test_register_flow_returns_user_and_access_token(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_register_flow_returns_user_and_access_token(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
 
     response = module.handle_api_event(
         {
@@ -70,8 +46,8 @@ def test_register_flow_returns_user_and_access_token(monkeypatch):
     assert payload["data"]["token_type"] == "Bearer"
 
 
-def test_duplicate_email_rejection_returns_400(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_duplicate_email_rejection_returns_400(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     event = {
         "httpMethod": "POST",
         "resource": "/v1/auth/register",
@@ -89,8 +65,8 @@ def test_duplicate_email_rejection_returns_400(monkeypatch):
     assert payload["errors"][0]["message"] == "Email is already registered"
 
 
-def test_login_validation_requires_password(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_login_validation_requires_password(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
 
     response = module.handle_api_event(
         {
@@ -109,8 +85,8 @@ def test_login_validation_requires_password(monkeypatch):
     assert payload["errors"][0]["message"] == "password must be at least 8 characters"
 
 
-def test_invalid_password_returns_401(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_invalid_password_returns_401(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     register_response = module.handle_api_event(
         {
             "httpMethod": "POST",
@@ -140,8 +116,8 @@ def test_invalid_password_returns_401(monkeypatch):
     assert payload["errors"][0]["message"] == "Invalid email or password"
 
 
-def test_auth_me_returns_current_user_and_active_organization_context(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_auth_me_returns_current_user_and_active_organization_context(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     register_response = module.handle_api_event(
         {
             "httpMethod": "POST",
@@ -203,8 +179,8 @@ def test_auth_me_returns_current_user_and_active_organization_context(monkeypatc
     assert payload["data"]["organization_context"]["membership"]["role"] == "admin"
 
 
-def test_auth_me_excludes_soft_deleted_organizations(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_auth_me_excludes_soft_deleted_organizations(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     register_response = module.handle_api_event(
         {
             "httpMethod": "POST",
@@ -270,8 +246,8 @@ def test_auth_me_excludes_soft_deleted_organizations(monkeypatch):
     assert payload["data"]["organization_context"] is None
 
 
-def test_auth_me_returns_null_organization_context_without_membership(monkeypatch):
-    module = _load_module_with_identity_store(monkeypatch)
+def test_auth_me_returns_null_organization_context_without_membership(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     register_response = module.handle_api_event(
         {
             "httpMethod": "POST",
@@ -308,16 +284,15 @@ def test_auth_me_returns_null_organization_context_without_membership(monkeypatc
     assert payload["data"]["organization_context"] is None
 
 
-def test_organization_context_service_prefers_latest_active_membership():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    users = DynamoUserRepository(dynamodb_resource=resource)
-    organizations = DynamoOrganizationRepository(dynamodb_resource=resource)
-    memberships = DynamoMembershipRepository(dynamodb_resource=resource)
+def test_organization_context_service_prefers_latest_active_membership(tmp_path):
+    repositories = build_repositories(tmp_path)
+    users = repositories.users
+    organizations = repositories.organizations
+    memberships = repositories.memberships
 
-    users.create(
+    user = users.create(
         UserRecord(
-            user_id="user_portal_person",
+            user_id=None,
             email="person@example.com",
             normalized_email="person@example.com",
             full_name="Portal Person",
@@ -325,18 +300,18 @@ def test_organization_context_service_prefers_latest_active_membership():
             updated_at="2026-03-25T00:00:00+00:00",
         )
     )
-    organizations.create(
+    older_org = organizations.create(
         OrganizationRecord(
-            organization_id="org_older",
+            organization_id=None,
             name="Older Org",
             slug="older-org",
             created_at="2026-03-25T00:00:00+00:00",
             updated_at="2026-03-25T00:00:00+00:00",
         )
     )
-    organizations.create(
+    newer_org = organizations.create(
         OrganizationRecord(
-            organization_id="org_newer",
+            organization_id=None,
             name="Newer Org",
             slug="newer-org",
             created_at="2026-03-26T00:00:00+00:00",
@@ -345,8 +320,8 @@ def test_organization_context_service_prefers_latest_active_membership():
     )
     memberships.create(
         MembershipRecord(
-            organization_id="org_older",
-            user_id="user_portal_person",
+            organization_id=older_org.organization_id,
+            user_id=user.user_id,
             role=MembershipRole.ADMIN,
             status=MembershipStatus.ACTIVE,
             created_at="2026-03-25T00:00:00+00:00",
@@ -355,8 +330,8 @@ def test_organization_context_service_prefers_latest_active_membership():
     )
     memberships.create(
         MembershipRecord(
-            organization_id="org_newer",
-            user_id="user_portal_person",
+            organization_id=newer_org.organization_id,
+            user_id=user.user_id,
             role=MembershipRole.USER,
             status=MembershipStatus.ACTIVE,
             created_at="2026-03-26T00:00:00+00:00",
@@ -367,24 +342,23 @@ def test_organization_context_service_prefers_latest_active_membership():
     resolved = OrganizationContextService(
         organizations=organizations,
         memberships=memberships,
-    ).resolve_for_user(user_id="user_portal_person")
+    ).resolve_for_user(user_id=user.user_id)
 
     assert resolved is not None
-    assert resolved.organization_id == "org_newer"
+    assert resolved.organization_id == newer_org.organization_id
     assert resolved.organization_name == "Newer Org"
     assert resolved.membership["role"] == "user"
 
 
-def test_organization_context_service_lists_active_memberships_in_priority_order():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    users = DynamoUserRepository(dynamodb_resource=resource)
-    organizations = DynamoOrganizationRepository(dynamodb_resource=resource)
-    memberships = DynamoMembershipRepository(dynamodb_resource=resource)
+def test_organization_context_service_lists_active_memberships_in_priority_order(tmp_path):
+    repositories = build_repositories(tmp_path)
+    users = repositories.users
+    organizations = repositories.organizations
+    memberships = repositories.memberships
 
-    users.create(
+    user = users.create(
         UserRecord(
-            user_id="user_portal_person",
+            user_id=None,
             email="person@example.com",
             normalized_email="person@example.com",
             full_name="Portal Person",
@@ -392,18 +366,18 @@ def test_organization_context_service_lists_active_memberships_in_priority_order
             updated_at="2026-03-25T00:00:00+00:00",
         )
     )
-    organizations.create(
+    alpha_org = organizations.create(
         OrganizationRecord(
-            organization_id="org_alpha",
+            organization_id=None,
             name="Alpha Org",
             slug="alpha-org",
             created_at="2026-03-25T00:00:00+00:00",
             updated_at="2026-03-25T00:00:00+00:00",
         )
     )
-    organizations.create(
+    beta_org = organizations.create(
         OrganizationRecord(
-            organization_id="org_beta",
+            organization_id=None,
             name="Beta Org",
             slug="beta-org",
             created_at="2026-03-26T00:00:00+00:00",
@@ -412,8 +386,8 @@ def test_organization_context_service_lists_active_memberships_in_priority_order
     )
     memberships.create(
         MembershipRecord(
-            organization_id="org_alpha",
-            user_id="user_portal_person",
+            organization_id=alpha_org.organization_id,
+            user_id=user.user_id,
             role=MembershipRole.ADMIN,
             status=MembershipStatus.ACTIVE,
             created_at="2026-03-25T00:00:00+00:00",
@@ -422,8 +396,8 @@ def test_organization_context_service_lists_active_memberships_in_priority_order
     )
     memberships.create(
         MembershipRecord(
-            organization_id="org_beta",
-            user_id="user_portal_person",
+            organization_id=beta_org.organization_id,
+            user_id=user.user_id,
             role=MembershipRole.USER,
             status=MembershipStatus.ACTIVE,
             created_at="2026-03-26T00:00:00+00:00",
@@ -434,23 +408,22 @@ def test_organization_context_service_lists_active_memberships_in_priority_order
     resolved = OrganizationContextService(
         organizations=organizations,
         memberships=memberships,
-    ).list_for_user(user_id="user_portal_person")
+    ).list_for_user(user_id=user.user_id)
 
-    assert [item.organization_id for item in resolved] == ["org_beta", "org_alpha"]
+    assert [item.organization_id for item in resolved] == [beta_org.organization_id, alpha_org.organization_id]
     assert resolved[0].membership["role"] == "user"
     assert resolved[1].membership["role"] == "admin"
 
 
-def test_organization_context_service_ignores_soft_deleted_organizations():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    users = DynamoUserRepository(dynamodb_resource=resource)
-    organizations = DynamoOrganizationRepository(dynamodb_resource=resource)
-    memberships = DynamoMembershipRepository(dynamodb_resource=resource)
+def test_organization_context_service_ignores_soft_deleted_organizations(tmp_path):
+    repositories = build_repositories(tmp_path)
+    users = repositories.users
+    organizations = repositories.organizations
+    memberships = repositories.memberships
 
-    users.create(
+    user = users.create(
         UserRecord(
-            user_id="user_portal_person",
+            user_id=None,
             email="person@example.com",
             normalized_email="person@example.com",
             full_name="Portal Person",
@@ -458,9 +431,9 @@ def test_organization_context_service_ignores_soft_deleted_organizations():
             updated_at="2026-03-25T00:00:00+00:00",
         )
     )
-    organizations.create(
+    alpha_org = organizations.create(
         OrganizationRecord(
-            organization_id="org_alpha",
+            organization_id=None,
             name="Alpha Org",
             slug="alpha-org",
             created_at="2026-03-25T00:00:00+00:00",
@@ -469,8 +442,8 @@ def test_organization_context_service_ignores_soft_deleted_organizations():
     )
     memberships.create(
         MembershipRecord(
-            organization_id="org_alpha",
-            user_id="user_portal_person",
+            organization_id=alpha_org.organization_id,
+            user_id=user.user_id,
             role=MembershipRole.ADMIN,
             status=MembershipStatus.ACTIVE,
             created_at="2026-03-25T00:00:00+00:00",
@@ -478,15 +451,15 @@ def test_organization_context_service_ignores_soft_deleted_organizations():
         )
     )
     organizations.soft_delete(
-        "org_alpha",
+        alpha_org.organization_id,
         deleted_at="2026-03-27T00:00:00+00:00",
-        deleted_by_user_id="user_portal_person",
+        deleted_by_user_id=user.user_id,
     )
 
     resolved = OrganizationContextService(
         organizations=organizations,
         memberships=memberships,
-    ).list_for_user(user_id="user_portal_person")
+    ).list_for_user(user_id=user.user_id)
 
     assert resolved == []
 

@@ -2,16 +2,10 @@
 
 import logging
 
+from customer_accounts_support import build_repositories
 from verification.backend.shared.customer_accounts import (
     AuditEventType,
     AuditLogService,
-    DynamoAuditLogRepository,
-    DynamoInvitationRepository,
-    DynamoMembershipRepository,
-    DynamoOrganizationRepository,
-    DynamoUserRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
     InvitationCreateRequest,
     MemberUpdateRequest,
     MembershipManagementService,
@@ -40,21 +34,20 @@ class FailingAuditRepository:
         return []
 
 
-def _audit_service_for(resource: FakeIdentityDynamoResource) -> AuditLogService:
+def _audit_service_for(repositories) -> AuditLogService:
     return AuditLogService(
-        repository=DynamoAuditLogRepository(dynamodb_resource=resource),
+        repository=repositories.audits,
         logger=logging.getLogger("test.identity.audit"),
     )
 
 
-def test_register_user_creates_audit_event():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
+def test_register_user_creates_audit_event(tmp_path):
+    repositories = build_repositories(tmp_path)
     auth_service = AuthService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
+        users=repositories.users,
         password_hasher=BcryptPasswordHasher(),
         token_codec=HmacBearerTokenCodec(secret="test-secret"),
-        audit_log_service=_audit_service_for(resource),
+        audit_log_service=_audit_service_for(repositories),
     )
 
     session = auth_service.register_user(
@@ -64,7 +57,7 @@ def test_register_user_creates_audit_event():
             full_name="Portal Person",
         )
     )
-    audit_items = DynamoAuditLogRepository(dynamodb_resource=resource).list_identity_events()
+    audit_items = repositories.audits.list_identity_events()
 
     assert session.user.email == "person@example.com"
     assert len(audit_items) == 1
@@ -73,12 +66,11 @@ def test_register_user_creates_audit_event():
     assert audit_items[0].metadata["email"] == "person@example.com"
 
 
-def test_organization_and_membership_changes_create_audit_events():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    audit_log_service = _audit_service_for(resource)
+def test_organization_and_membership_changes_create_audit_events(tmp_path):
+    repositories = build_repositories(tmp_path)
+    audit_log_service = _audit_service_for(repositories)
     auth_service = AuthService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
+        users=repositories.users,
         password_hasher=BcryptPasswordHasher(),
         token_codec=HmacBearerTokenCodec(secret="test-secret"),
         audit_log_service=audit_log_service,
@@ -98,16 +90,16 @@ def test_organization_and_membership_changes_create_audit_events():
         )
     )
     organization_service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
         audit_log_service=audit_log_service,
     )
     membership_service = MembershipManagementService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
-        invitations=DynamoInvitationRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
+        invitations=repositories.invitations,
         audit_log_service=audit_log_service,
     )
 
@@ -135,7 +127,7 @@ def test_organization_and_membership_changes_create_audit_events():
         actor_user_id=admin_session.user.user_id,
         member_user_id=invitee_session.user.user_id,
     )
-    audit_items = DynamoAuditLogRepository(dynamodb_resource=resource).list_for_organization(
+    audit_items = repositories.audits.list_for_organization(
         organization.organization_id
     )
     audit_by_type = {item.event_type: item for item in audit_items}
@@ -158,16 +150,15 @@ def test_organization_and_membership_changes_create_audit_events():
     assert audit_by_type[AuditEventType.MEMBERSHIP_ROLE_CHANGE].metadata["role"] == "admin"
 
 
-def test_audit_failures_do_not_interrupt_primary_flows():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
+def test_audit_failures_do_not_interrupt_primary_flows(tmp_path):
+    repositories = build_repositories(tmp_path)
     failing_audit_service = AuditLogService(
         repository=FailingAuditRepository(),
         logger=logging.getLogger("test.identity.audit.failures"),
     )
 
     auth_service = AuthService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
+        users=repositories.users,
         password_hasher=BcryptPasswordHasher(),
         token_codec=HmacBearerTokenCodec(secret="test-secret"),
         audit_log_service=failing_audit_service,
@@ -187,16 +178,16 @@ def test_audit_failures_do_not_interrupt_primary_flows():
         )
     )
     organization_service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
         audit_log_service=failing_audit_service,
     )
     membership_service = MembershipManagementService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
-        invitations=DynamoInvitationRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
+        invitations=repositories.invitations,
         audit_log_service=failing_audit_service,
     )
 
@@ -225,17 +216,16 @@ def test_audit_failures_do_not_interrupt_primary_flows():
         member_user_id=invitee_session.user.user_id,
     )
 
-    assert organization.organization_id.startswith("org_")
+    assert repositories.organizations.get(organization.organization_id) is not None
     assert invitation.status == "pending"
     assert accepted["invitation"]["status"] == "accepted"
     assert updated.role == "admin"
     assert removed["removed_member_id"] == invitee_session.user.user_id
 
 
-def test_auth_service_registers_local_password_users_with_provider_defaults():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    users = DynamoUserRepository(dynamodb_resource=resource)
+def test_auth_service_registers_local_password_users_with_provider_defaults(tmp_path):
+    repositories = build_repositories(tmp_path)
+    users = repositories.users
     auth_service = AuthService(
         users=users,
         password_hasher=BcryptPasswordHasher(),
@@ -257,10 +247,9 @@ def test_auth_service_registers_local_password_users_with_provider_defaults():
     assert persisted.password_hash is not None
 
 
-def test_auth_service_login_uses_local_identity_provider_abstraction():
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    users = DynamoUserRepository(dynamodb_resource=resource)
+def test_auth_service_login_uses_local_identity_provider_abstraction(tmp_path):
+    repositories = build_repositories(tmp_path)
+    users = repositories.users
     auth_service = AuthService(
         users=users,
         password_hasher=BcryptPasswordHasher(),

@@ -174,8 +174,8 @@ def test_chat_api_creates_sends_and_reads_conversation_with_server_owned_scope()
     )
     assert created.status_code == 201
     conversation = created.json()["data"]["conversation"]
-    assert conversation["user_id"] == 1
-    assert conversation["organization_id"] == 7
+    assert conversation["user_id"] == "1"
+    assert conversation["organization_id"] == "7"
 
     sent = client.post(
         f'/v1/chat/conversations/{conversation["conversation_id"]}/messages',

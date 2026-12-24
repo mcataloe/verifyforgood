@@ -17,7 +17,7 @@ def test_portal_api_key_files_exist():
     ).exists()
 
 
-def test_portal_api_key_docs_explain_mock_backend_gap_and_secret_handling():
+def test_portal_api_key_docs_explain_org_scoped_lifecycle_and_secret_handling():
     readme = (PORTAL_ROOT / "README.md").read_text(encoding="utf-8").lower()
     api_key_manager = (
         PORTAL_ROOT / "src" / "api-access" / "ApiKeyManager.tsx"
@@ -25,6 +25,8 @@ def test_portal_api_key_docs_explain_mock_backend_gap_and_secret_handling():
 
     assert "api key management" in readme
     assert "shown once" in readme
-    assert "admin control-plane routes" in readme
-    assert "customer-facing api credential endpoints" in readme
+    assert "post /v1/organizations/current/api-keys" in readme
+    assert "get /v1/organizations/current/api-keys" in readme
+    assert "delete /v1/organizations/current/api-keys/{keyid}" in readme
+    assert "portal session auth remains required" in readme
     assert "one-time secret" in api_key_manager or "shown once" in api_key_manager
