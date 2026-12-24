@@ -45,13 +45,14 @@ def test_shared_ui_readme_documents_tokens_and_primitives():
 def test_apps_consume_shared_layout_primitives():
     marketing_layout = (ROOT / "frontend" / "marketing" / "src" / "components" / "MarketingLayout.tsx").read_text(encoding="utf-8")
     portal_layout = (ROOT / "frontend" / "portal" / "src" / "components" / "PortalLayout.tsx").read_text(encoding="utf-8")
+    portal_app = (ROOT / "frontend" / "portal" / "src" / "App.tsx").read_text(encoding="utf-8")
+    shared_provider = (SHARED_UI_ROOT / "src" / "components" / "VerifyForGoodMantineProvider.tsx").read_text(encoding="utf-8")
     docs_layout = (ROOT / "frontend" / "docs" / "src" / "components" / "DocsLayout.tsx").read_text(encoding="utf-8")
 
     assert "Container" in marketing_layout
-    assert "Inline" in marketing_layout
     assert "Section" in marketing_layout
     assert "Page" in marketing_layout
-    assert "Inline" in portal_layout
-    assert "ThemeRoot" in portal_layout
-    assert "Page" in portal_layout
+    assert "VerifyForGoodAppShell" in portal_layout
+    assert "VerifyForGoodMantineProvider" in portal_app
+    assert "ThemeRoot" in shared_provider
     assert "Page" in docs_layout

@@ -23,14 +23,14 @@ def test_portal_nonprofit_search_files_exist():
     ).exists()
 
 
-def test_dashboard_and_readme_reference_nonprofit_search():
+def test_search_page_and_readme_reference_nonprofit_search():
     readme = (PORTAL_ROOT / "README.md").read_text(encoding="utf-8").lower()
-    workspace = (
-        PORTAL_ROOT / "src" / "pages" / "WorkspacePage.tsx"
+    search_page = (
+        PORTAL_ROOT / "src" / "pages" / "NonprofitSearchPage.tsx"
     ).read_text(encoding="utf-8").lower()
 
     assert "nonprofit search" in readme
     assert "get /v1/nonprofits/{ein}" in readme
     assert "get /v1/nonprofits/search" in readme
     assert "get /v1/nonprofit/{ein}/filings" in readme
-    assert "nonprofitsearchpanel" in workspace
+    assert "nonprofitsearchpanel" in search_page

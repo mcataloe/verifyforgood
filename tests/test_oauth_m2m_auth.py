@@ -5,6 +5,7 @@ import json
 import sys
 from types import SimpleNamespace
 
+from customer_accounts_support import use_customer_accounts_database
 from verification.backend.shared.auth import InMemoryUsageStore, build_api_key_record, build_oauth_client_record, build_oauth_token_record
 from verification.backend.shared.auth.errors import AuthenticationError
 from verification.backend.shared.auth.oauth import StaticOAuthClientStore, StaticOAuthTokenStore, authenticate_bearer_token, authenticate_oauth_client_credentials
@@ -112,7 +113,8 @@ def test_oauth_client_credentials_issue_signed_access_token():
     assert bearer_principal.client_id == "client_1"
 
 
-def test_scope_enforcement_for_oauth(monkeypatch):
+def test_scope_enforcement_for_oauth(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     token, record = build_oauth_token_record(
@@ -145,7 +147,8 @@ def test_scope_enforcement_for_oauth(monkeypatch):
     assert response["statusCode"] == 403
 
 
-def test_oauth_token_endpoint_returns_access_token(monkeypatch):
+def test_oauth_token_endpoint_returns_access_token(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     client_secret, client_record = build_oauth_client_record(
@@ -180,7 +183,8 @@ def test_oauth_token_endpoint_returns_access_token(monkeypatch):
     assert body["expires_in"] == 3600
 
 
-def test_coexistence_api_key_and_oauth(monkeypatch):
+def test_coexistence_api_key_and_oauth(monkeypatch, tmp_path):
+    use_customer_accounts_database(monkeypatch, tmp_path)
     monkeypatch.setenv("API_AUTH_ENABLED", "true")
     monkeypatch.setenv("OAUTH_M2M_ENABLED", "true")
     api_key, key_record = build_api_key_record(

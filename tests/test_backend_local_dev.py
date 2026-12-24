@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -30,6 +31,15 @@ from verification.backend.shared.nonprofits import (
 )
 from verification.backend.shared.runtime import cutover_nonprofit_database
 from verification.backend.shared.runtime.nonprofit_db_cutover import _sync_identity_sequences
+
+
+@pytest.fixture(autouse=True)
+def _restore_environment():
+    """Undo the values that load_backend_local_env writes straight into os.environ."""
+    original = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(original)
 
 
 def test_backend_local_env_loader_prefers_existing_shell_values(tmp_path, monkeypatch):
