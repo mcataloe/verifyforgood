@@ -57,6 +57,8 @@ dist-ssr
 .env**
 .env_**
 !backend/.env.local.example
+!frontend/marketing/.env.example
+!frontend/portal/.env.example
 venv
 .venv**
 .venv
