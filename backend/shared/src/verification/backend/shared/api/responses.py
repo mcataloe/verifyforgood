@@ -17,6 +17,8 @@ _BASE_HEADERS = {
 }
 _CORS_ALLOWED_HEADERS = "Content-Type,Authorization,X-Portal-Account-Id,X-Portal-Workspace-Id"
 _CORS_ALLOWED_METHODS = "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+_TEXT_ID_FIELDS = frozenset({"account_id", "organizationId", "removed_member_id", "workspace_id"})
+_TEXT_ID_FIELD_SUFFIXES = ("organization_id", "user_id")
 
 
 @dataclass(frozen=True)
@@ -85,8 +87,8 @@ def json_response(
         "request_id": response_context.request_id,
         "deprecation": response_context.deprecation.to_dict(),
         "plan": response_context.plan,
-        "data": payload or {},
-        "meta": meta or {},
+        "data": _with_text_ids(payload or {}),
+        "meta": _with_text_ids(meta or {}),
         "errors": [],
     }
     return {
@@ -98,6 +100,22 @@ def json_response(
         ),
         "body": json.dumps(body, default=_json_default),
     }
+
+
+def _with_text_ids(value: Any) -> Any:
+    """Return organization and user IDs as text, because the database stores them as numbers."""
+    if isinstance(value, dict):
+        return {
+            key: str(item) if _is_text_id_field(key) and type(item) is int else _with_text_ids(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_with_text_ids(item) for item in value]
+    return value
+
+
+def _is_text_id_field(key: Any) -> bool:
+    return isinstance(key, str) and (key in _TEXT_ID_FIELDS or key.endswith(_TEXT_ID_FIELD_SUFFIXES))
 
 
 def error_response(

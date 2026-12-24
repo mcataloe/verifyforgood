@@ -1,37 +1,9 @@
 ﻿from __future__ import annotations
 
-import importlib
 import json
-import sys
 
+from customer_accounts_support import load_runtime_module
 from verification.backend.shared.billing_usage import monthly_period_for
-from verification.backend.shared.customer_accounts import (
-    DynamoApiKeyRepository,
-    DynamoUsageRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
-)
-
-
-def _load_module_with_identity_store(monkeypatch, *, api_auth_enabled: bool = False):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "true" if api_auth_enabled else "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
-    module.portal_membership_service = None
-    module.portal_api_key_service = None
-    module.auth_context_provider = None
-    module.quota_metering_hook = None
-    return module, resource
 
 
 def _response_body(response):
@@ -80,8 +52,8 @@ def _current_org_headers(access_token: str, organization_id: str) -> dict[str, s
     }
 
 
-def test_admin_can_create_list_and_revoke_org_api_keys(monkeypatch):
-    module, resource = _load_module_with_identity_store(monkeypatch)
+def test_admin_can_create_list_and_revoke_org_api_keys(monkeypatch, tmp_path):
+    module, repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -126,7 +98,7 @@ def test_admin_can_create_list_and_revoke_org_api_keys(monkeypatch):
     )
     revoked_payload = _response_body(revoked_response)
 
-    persisted = DynamoApiKeyRepository(dynamodb_resource=resource).get_by_key_id(key_id)
+    persisted = repositories.api_keys.get_by_key_id(key_id)
 
     assert create_response["statusCode"] == 201
     assert create_payload["data"]["secret"].startswith(f"csk_{key_id}.")
@@ -140,8 +112,8 @@ def test_admin_can_create_list_and_revoke_org_api_keys(monkeypatch):
     assert persisted.status.value == "revoked"
 
 
-def test_admin_can_update_org_api_key_metadata(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_admin_can_update_org_api_key_metadata(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -180,8 +152,8 @@ def test_admin_can_update_org_api_key_metadata(monkeypatch):
     assert update_payload["data"]["description"] == "Updated description"
 
 
-def test_non_admin_cannot_manage_org_api_keys(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch)
+def test_non_admin_cannot_manage_org_api_keys(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -225,8 +197,8 @@ def test_non_admin_cannot_manage_org_api_keys(monkeypatch):
     assert payload["errors"][0]["message"] == "Only organization admins may manage API keys"
 
 
-def test_org_api_key_authenticates_product_route_and_updates_last_used(monkeypatch):
-    module, resource = _load_module_with_identity_store(monkeypatch, api_auth_enabled=True)
+def test_org_api_key_authenticates_product_route_and_updates_last_used(monkeypatch, tmp_path):
+    module, repositories = load_runtime_module(monkeypatch, tmp_path, api_auth_enabled=True)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -255,8 +227,8 @@ def test_org_api_key_authenticates_product_route_and_updates_last_used(monkeypat
         None,
     )
     auth_payload = _response_body(auth_response)
-    persisted = DynamoApiKeyRepository(dynamodb_resource=resource).get_by_key_id(key_id)
-    usage = DynamoUsageRepository(dynamodb_resource=resource).list_for_period(organization["organization_id"], monthly_period_for())
+    persisted = repositories.api_keys.get_by_key_id(key_id)
+    usage = repositories.usage.list_for_period(organization["organization_id"], monthly_period_for())
 
     assert auth_response["statusCode"] == 400
     assert "invalid characters" in auth_payload["errors"][0]["message"]
@@ -265,8 +237,8 @@ def test_org_api_key_authenticates_product_route_and_updates_last_used(monkeypat
     assert {item.metric_type.value: item.request_count for item in usage} == {}
 
 
-def test_org_api_key_cannot_access_org_api_key_management_routes(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch, api_auth_enabled=True)
+def test_org_api_key_cannot_access_org_api_key_management_routes(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path, api_auth_enabled=True)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 
@@ -297,8 +269,8 @@ def test_org_api_key_cannot_access_org_api_key_management_routes(monkeypatch):
     assert payload["errors"][0]["message"] == "Portal session authentication is required for this organization route"
 
 
-def test_revoked_org_api_key_is_rejected_for_product_auth(monkeypatch):
-    module, _resource = _load_module_with_identity_store(monkeypatch, api_auth_enabled=True)
+def test_revoked_org_api_key_is_rejected_for_product_auth(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path, api_auth_enabled=True)
     _, creator_token, _creator = _register_user(module, email="creator@example.com")
     _, organization = _create_organization(module, access_token=creator_token)
 

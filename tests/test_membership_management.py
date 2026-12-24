@@ -1,18 +1,11 @@
 ﻿from __future__ import annotations
 
-import importlib
 import json
-import sys
 
 import pytest
 
+from customer_accounts_support import build_repositories, load_runtime_module
 from verification.backend.shared.customer_accounts import (
-    DynamoInvitationRepository,
-    DynamoMembershipRepository,
-    DynamoOrganizationRepository,
-    DynamoUserRepository,
-    FakeIdentityDynamoResource,
-    FakeIdentityDynamoTable,
     InvitationCreateRequest,
     MemberUpdateRequest,
     MembershipManagementService,
@@ -22,10 +15,10 @@ from verification.backend.shared.customer_accounts import (
 from verification.backend.shared.identity_access import AuthService, BcryptPasswordHasher, HmacBearerTokenCodec, UserCreateRequest
 
 
-def _seed_bootstrapped_org(table: FakeIdentityDynamoTable, *, admin_email: str = "admin@example.com"):
-    resource = FakeIdentityDynamoResource(table)
+def _seed_bootstrapped_org(tmp_path, *, admin_email: str = "admin@example.com"):
+    repositories = build_repositories(tmp_path)
     auth_service = AuthService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
+        users=repositories.users,
         password_hasher=BcryptPasswordHasher(),
         token_codec=HmacBearerTokenCodec(secret="test-secret"),
     )
@@ -37,26 +30,25 @@ def _seed_bootstrapped_org(table: FakeIdentityDynamoTable, *, admin_email: str =
         )
     )
     organization_service = OrganizationService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
     )
     organization = organization_service.create_organization(
         creator_user_id=admin_session.user.user_id,
         request=OrganizationCreateRequest(name="Verify For Good Org"),
     )
     membership_service = MembershipManagementService(
-        users=DynamoUserRepository(dynamodb_resource=resource),
-        organizations=DynamoOrganizationRepository(dynamodb_resource=resource),
-        memberships=DynamoMembershipRepository(dynamodb_resource=resource),
-        invitations=DynamoInvitationRepository(dynamodb_resource=resource),
+        users=repositories.users,
+        organizations=repositories.organizations,
+        memberships=repositories.memberships,
+        invitations=repositories.invitations,
     )
-    return resource, auth_service, admin_session, organization, membership_service
+    return repositories, auth_service, admin_session, organization, membership_service
 
 
-def test_invitation_token_lookup_and_acceptance_round_trip():
-    table = FakeIdentityDynamoTable()
-    resource, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(table)
+def test_invitation_token_lookup_and_acceptance_round_trip(tmp_path):
+    repositories, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(tmp_path)
     invited_session = auth_service.register_user(
         UserCreateRequest(
             email="invitee@example.com",
@@ -75,8 +67,8 @@ def test_invitation_token_lookup_and_acceptance_round_trip():
         request=type("Accept", (), {"token": invitation.token})(),
     )
 
-    lookup = DynamoInvitationRepository(dynamodb_resource=resource).get_by_token(invitation.token)
-    membership = DynamoMembershipRepository(dynamodb_resource=resource).get(
+    lookup = repositories.invitations.get_by_token(invitation.token)
+    membership = repositories.memberships.get(
         organization.organization_id,
         invited_session.user.user_id,
     )
@@ -89,9 +81,8 @@ def test_invitation_token_lookup_and_acceptance_round_trip():
     assert membership.role.value == "user"
 
 
-def test_list_invitations_returns_pending_and_accepted_visibility():
-    table = FakeIdentityDynamoTable()
-    _resource, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(table)
+def test_list_invitations_returns_pending_and_accepted_visibility(tmp_path):
+    _repositories, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(tmp_path)
     invited_session = auth_service.register_user(
         UserCreateRequest(
             email="invitee@example.com",
@@ -125,9 +116,8 @@ def test_list_invitations_returns_pending_and_accepted_visibility():
     assert second_invitation.status == "pending"
 
 
-def test_admin_only_modification_rules():
-    table = FakeIdentityDynamoTable()
-    resource, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(table)
+def test_admin_only_modification_rules(tmp_path):
+    repositories, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(tmp_path)
     member_session = auth_service.register_user(
         UserCreateRequest(
             email="member@example.com",
@@ -135,19 +125,14 @@ def test_admin_only_modification_rules():
             full_name="Member User",
         )
     )
-    membership_service.invite_member(
+    invitation = membership_service.invite_member(
         organization_id=organization.organization_id,
         actor_user_id=admin_session.user.user_id,
         request=InvitationCreateRequest(email="member@example.com", role="user"),
     )
-    first_invitation = None
-    for item in DynamoInvitationRepository(dynamodb_resource=resource)._table._items.values():  # type: ignore[attr-defined]
-        if item.get("type") == "INVITATION":
-            first_invitation = item.get("token")
-            break
     membership_service.accept_invitation(
         user_id=member_session.user.user_id,
-        request=type("Accept", (), {"token": first_invitation})(),
+        request=type("Accept", (), {"token": invitation.token})(),
     )
 
     with pytest.raises(ValueError, match="Only organization admins may modify membership state"):
@@ -159,9 +144,8 @@ def test_admin_only_modification_rules():
         )
 
 
-def test_role_update_behavior_and_duplicate_membership_prevention():
-    table = FakeIdentityDynamoTable()
-    resource, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(table)
+def test_role_update_behavior_and_duplicate_membership_prevention(tmp_path):
+    repositories, auth_service, admin_session, organization, membership_service = _seed_bootstrapped_org(tmp_path)
     member_session = auth_service.register_user(
         UserCreateRequest(
             email="member@example.com",
@@ -195,21 +179,8 @@ def test_role_update_behavior_and_duplicate_membership_prevention():
         )
 
 
-def test_post_membership_routes_and_accept_endpoint(monkeypatch):
-    import verification.backend.shared.customer_accounts.dynamodb_identity as identity_module
-
-    table = FakeIdentityDynamoTable()
-    resource = FakeIdentityDynamoResource(table)
-    monkeypatch.setenv("API_AUTH_ENABLED", "false")
-    monkeypatch.setenv("OAUTH_M2M_ENABLED", "false")
-    monkeypatch.setenv("IDENTITY_TABLE_NAME", "identity")
-    monkeypatch.setenv("PORTAL_AUTH_TOKEN_SECRET", "test-secret")
-    monkeypatch.setattr(identity_module.boto3, "resource", lambda service_name: resource)
-    sys.modules.pop("verification.backend.customer.api.runtime", None)
-    module = importlib.import_module("verification.backend.customer.api.runtime")
-    module.portal_auth_service = None
-    module.portal_organization_service = None
-    module.portal_membership_service = None
+def test_post_membership_routes_and_accept_endpoint(monkeypatch, tmp_path):
+    module, _repositories = load_runtime_module(monkeypatch, tmp_path)
 
     register_admin = module.handle_api_event(
         {

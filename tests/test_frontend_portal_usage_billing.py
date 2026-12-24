@@ -20,7 +20,7 @@ def test_portal_usage_billing_files_exist():
     ).exists()
 
 
-def test_portal_usage_billing_readme_mentions_backend_and_mock_boundaries():
+def test_portal_usage_billing_readme_mentions_backend_sources():
     readme = (PORTAL_ROOT / "README.md").read_text(encoding="utf-8").lower()
     billing_page = (
         PORTAL_ROOT / "src" / "pages" / "BillingPage.tsx"
@@ -29,5 +29,5 @@ def test_portal_usage_billing_readme_mentions_backend_and_mock_boundaries():
     assert "usage and billing visibility" in readme
     assert "get /v1/organization/billing/subscription" in readme
     assert "get /v1/plans" in readme
-    assert "customer-facing usage visibility endpoint" in readme
+    assert "get /v1/organization/usage" in readme
     assert "usagebillingpanel" in billing_page

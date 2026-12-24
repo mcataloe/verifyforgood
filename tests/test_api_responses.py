@@ -109,3 +109,21 @@ def test_error_response_omits_cors_headers_for_disallowed_origin(monkeypatch):
     assert "Access-Control-Allow-Headers" not in response["headers"]
     assert "Access-Control-Allow-Methods" not in response["headers"]
 
+
+def test_json_response_returns_organization_and_user_ids_as_text():
+    payload = {
+        "user": {"user_id": 9},
+        "organization": {"organization_id": 7, "account_id": 7, "workspace_id": 7},
+        "items": [{"created_by_user_id": 9, "target_user_id": None, "request_count": 3}],
+        "user_id": "user_portal_1",
+    }
+
+    response = json_response(200, payload, response_context=build_response_context())
+
+    assert json.loads(response["body"])["data"] == {
+        "user": {"user_id": "9"},
+        "organization": {"organization_id": "7", "account_id": "7", "workspace_id": "7"},
+        "items": [{"created_by_user_id": "9", "target_user_id": None, "request_count": 3}],
+        "user_id": "user_portal_1",
+    }
+    assert payload["user"]["user_id"] == 9

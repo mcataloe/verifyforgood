@@ -1099,6 +1099,7 @@ Auth coexistence behavior:
 
 - `POST /v1/oauth/token` accepts `client_id` and `client_secret` and returns a bearer access token
 - when OAuth M2M is enabled, requests with `Authorization: Bearer ...` use OAuth token auth
+- nonprofit and organization routes recognize OAuth client tokens but answer 403, because OAuth clients are not linked to an organization yet
 - otherwise requests fall back to API key auth (`x-api-key`)
 - both auth modes resolve to the same `AuthContext` shape for consistent authorization, plan resolution, and billing behavior
 
