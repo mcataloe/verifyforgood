@@ -132,7 +132,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Review dependency changes when GitHub dependency graph is available
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
 
