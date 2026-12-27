@@ -18,7 +18,7 @@
     "typecheck:tooling": "tsc --project tsconfig.tooling.json --noEmit"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^9.39.5",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
