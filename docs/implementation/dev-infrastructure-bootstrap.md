@@ -113,13 +113,18 @@ GitHub repository-native secret scanning and push protection are repository secu
 
 Dependabot is configured for GitHub Actions, infrastructure Python dependencies, backend Python dependencies, and frontend npm/pnpm dependencies.
 
-### Automatic dev deployment
+### Manual dev deployment
 
-`.github/workflows/deploy-dev.yml` runs only after the `CI and Security` workflow completes successfully on `main`.
+`.github/workflows/deploy-dev.yml` runs only when someone starts it. Merging to `main` never deploys.
 
-The deployment:
+In GitHub, open **Actions > Deploy Dev > Run workflow** on `main`:
 
-1. uses the exact successful CI commit SHA
+- Leave **apply** unchecked to see the Terraform plan. Nothing in AWS changes. Do this before the first deployment, because the plan runs against the existing dev state.
+- Check **apply** to deploy. The run makes a fresh plan and applies it.
+
+Both kinds of run stop unless `CI and Security` passed on the latest `main` commit. A deployment:
+
+1. uses that exact commit SHA
 2. assumes the `dev` AWS role through GitHub OIDC
 3. confirms the allowed AWS account ID
 4. initializes the existing dev Terraform remote state
