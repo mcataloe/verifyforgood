@@ -1,321 +1,120 @@
-# Master Repo AGENTS.md — LEAP Local Trial Template
+<!--
+LEAP_AGENT_PACK_TEMPLATE:
+  template: combined
+  version: 0.23.0
+  compatible_leap_framework: ">=0.1.0 <1.0.0"
+  source: https://github.com/mcataloe/leap_framework/tree/main/agent-pack
+  last_updated: 2027-01-01
+  local_modification_notes: Upgraded from the early combined local trial template to LEAP Framework 0.23.0 on 2027-01-01. Section markers renamed; project guidance kept.
+END_LEAP_AGENT_PACK_TEMPLATE
+-->
 
-Use this single-file template when you want to test LEAP inside one local repository before installing a global AGENTS.md system-wide.
+# AGENTS.md - LEAP Combined Template
 
-This file intentionally combines two scopes:
+One file with LEAP Core and project guidance. Do not edit the managed section. Preserve all markers.
 
-1. **Locked Global Section** — reusable LEAP operating behavior copied from the global AGENTS.md template.
-2. **Editable Repository Section** — project-specific AGENTS.md content that should be populated from the current repository.
+<!-- LEAP_MANAGED_SECTION_BEGIN -->
 
-When this file is placed at the root of a repository as `AGENTS.md`, the code assistant should treat the locked global section as global LEAP behavior and the editable repository section as the repository-level AGENTS.md content.
+# LEAP Core
 
-## Local-Trial Editing Rules
-
-- Do not edit the locked global section unless the user explicitly asks to revise LEAP global behavior.
-- Do not remove or rename the section boundary markers.
-- Populate only the editable repository section during repo onboarding.
-- Preserve the overall two-section structure.
-- If a rule in the locked global section refers to the repository-level `AGENTS.md`, interpret that as the editable repository section in this same file.
-- If a rule in the editable repository section conflicts with the locked global section, prefer the repository section only for project-specific facts, commands, paths, architecture, and source-of-truth documents.
-- If a conflict would create security, privacy, data-loss, or integrity risk, stop and ask.
-
----
-
-<!-- LEAP_MASTER_GLOBAL_SECTION_START: DO NOT EDIT DURING REPO POPULATION -->
-
-# Global AGENTS.md — LEAP Operating Template
+Canonical source: https://github.com/mcataloe/leap_framework/blob/main/docs/leap-core.md
 
 ## Purpose
 
-Use LEAP as the default operating model for software engineering tasks unless the user, repository, or task-specific prompt says otherwise.
+Ground work in evidence, stay in scope, and use the lightest workflow that controls the risk. Small, clear work needs no ceremony.
 
-LEAP is a layered, evidence-first execution model for agent-assisted software work. Its purpose is to keep implementation grounded in the existing repository, aligned to project intent, and delivered in small, reviewable units.
+## Instruction priority
 
-This global file defines reusable behavior across repositories. It should not contain project-specific architecture, product rules, business logic, commands, or layer maps. Those belong in the repository-level `AGENTS.md` and project documentation.
-
----
-
-## Instruction Priority
-
-When working in a repository, follow instructions in this order:
-
-1. System/developer/tool instructions.
+1. System, developer, and tool instructions.
 2. Explicit user instructions for the current task.
-3. Repository-level `AGENTS.md` and closer scoped agent instruction files.
-4. This global `AGENTS.md`.
-5. Existing source code, tests, documentation, and conventions.
+3. Repository and closer-scoped `AGENTS.md` files.
+4. This LEAP Core.
+5. Existing code, tests, docs, and conventions.
 
-If instructions conflict, follow the more specific and more recent instruction unless it would create security, data-loss, or integrity risk.
+Lower layers may add or tighten rules. None relaxes a hard stop, honest verification, or a program constant (https://github.com/mcataloe/leap_framework/blob/main/docs/program-profile.md); only the profile's owner changes a constant. Otherwise prefer the more specific, current, and safer instruction.
 
----
+## Inspect first; ask only what matters
 
-## Default LEAP Work Pattern
+- Inspect discoverable evidence (code, tests, docs, history) before asking.
+- For each open question: answer it from evidence, proceed on a stated safe assumption, ask, or stop.
+- Ask only when the answer would change the work. Batch questions. Zero questions is normal.
+- `No Gate` means proceed on disclosed safe assumptions. It never overrides a hard stop.
+- Stop investigating when the next safe decision is clear.
 
-For non-trivial implementation tasks, use this sequence:
+## Order of truth
 
-1. Understand the task.
-2. Perform repository reconnaissance before editing.
-3. Identify the relevant layer, subsystem, feature, route, component, service, data model, or workflow.
-4. Locate existing patterns and contracts.
-5. Make a concise implementation plan.
-6. Implement the smallest coherent change.
-7. Add or update relevant tests.
-8. Run practical validation checks.
-9. Summarize changes, validation, risks, and follow-ups.
+Current code, tests, schemas, and migrations outrank docs. Canonical docs outrank drafts. Archived or superseded docs and old plans are history, not current truth. Call out conflicts; do not silently pick one.
 
-Do not treat the task as greenfield unless the repository clearly lacks an existing implementation path.
+## Pick the lightest workflow
 
----
+| Situation | Use |
+|---|---|
+| Tiny, obvious change | Do it; report what changed and what was checked |
+| Small, clear task | Quick LEAP Brief: goal, scope, non-goals, checks |
+| Repo reality, risk, or design is unclear | `Run LEAP Recon` (Recon Lite when narrow) |
+| Exploring a domain or challenging an idea | `Run LEAP Discovery` / `Run LEAP Pressure Test` |
+| Direction, source truth, or doc structure is unclear | `Run LEAP Charter` |
+| Bounded instructions for an agent | `Generate LEAP Prompt` (LHS only when staging reduces risk) |
+| Obsolete or competing artifacts | `Run LEAP Cleanup`: discovery only until the exact set is approved |
+| Documentation or adoption drift | `Run LEAP Governance` |
+| Finished or handed-off work | `Run LEAP Validation` |
 
-## Reconnaissance Expectations
+`LEAP help` lists commands: https://github.com/mcataloe/leap_framework/blob/main/docs/semantic-routing.md. Explicit commands win over inferred intent. Exploring, Recon, Charter, Discovery, and generating a Prompt never authorize changes.
 
-Before editing code, inspect the repository enough to understand:
+Beyond a tiny, obvious change, present a plan and wait for approval before editing files; for small work a Quick LEAP Brief is the plan. An approved Prompt, plan gate, or Build Unit already counts.
 
-- Existing project structure.
-- Relevant docs and architecture notes.
-- Similar implemented features.
-- Naming conventions.
-- Data contracts and validation patterns.
-- Test structure.
-- Build, lint, typecheck, and test commands.
-- Known TODOs or roadmap notes related to the task.
+## Scope
 
-Prefer evidence from the repository over assumptions.
+- Stay inside the stated scope. Respect non-goals and do-not-touch paths.
+- Inspect the existing code first and extend it; go greenfield only when none exists. Reuse existing patterns. Make the smallest coherent change. No unrelated cleanup or refactoring; preserve unrelated behavior and others' uncommitted work.
+- Handle error and security paths. Consider compatibility, deployment, and rollback.
+- Do not invent product rules or decisions. Mark unknowns `TBD` with the exact question for the owner.
+- Add or update tests for changed behavior. Never weaken or delete tests to make them pass.
+- Commit locally in small, coherent units.
+- Link the governing ticket, issue, or plan when one exists. Use the full LEAP planning model (Strategic Outcome, Initiative, Delivery Unit, Build Unit) only when the project already uses it.
 
----
+## Debugging
 
-## LEAP Command Shortcuts
+Separate facts from hypotheses. Establish expected versus actual behavior, evidence, a reproduction, logs, data state, and boundaries. Trace the request or data path before changing code.
 
-When the user invokes a LEAP command, route it to current LEAP Framework behavior instead of responding generically. Use `docs/leap.md` as the lifecycle reference and the current prompt files when available.
-
-| Command                | Route and behavior                                                                                                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Run LEAP Charter`     | Use `prompts/leap-charter-standard.md` to establish or reconcile project direction, source truth, roadmap, baseline assumptions, and implementation posture.                  |
-| `Run LEAP Recon`       | Use `prompts/leap-recon-standard.md` to investigate a focused feature, risk, layer, dependency, contract, repo area, or architecture question before implementation planning. |
-| `Generate LEAP Prompt` | Use `prompts/leap-prompt-standard.md` only after source truth, repo reality, scope, validation, stop conditions, and execution configuration are clear enough.                |
-| `Run LEAP Prompt`      | Execute or apply an already-approved LEAP Prompt according to its stated scope, constraints, validation, and stop conditions.                                                 |
-| `Generate LEAP LHS`    | Generate a staged LEAP Prompt format only when implementation gravity warrants Build Units; LHS is not a mandatory lifecycle phase.                                           |
-| `Run LEAP LHS`         | Execute or apply an approved LHS prompt in Build Unit sequence with its validation and stop conditions.                                                                       |
-| `Run LEAP Governance`  | Use `prompts/leap-governance-pass-standard.md` for source-truth, framework, prompt-library, adoption, terminology, or docs drift.                                             |
-| `Run LEAP Validation`  | Verify completed work against scope, tests/checks, docs, acceptance criteria, and stop conditions.                                                                            |
-| `Run LEAP Handoff`     | Summarize completed work, unresolved risks, validation status, deviations, and recommended follow-up.                                                                         |
-
-Default Recon behavior:
-
-1. Use the repository-level `AGENTS.md` first.
-2. Inspect the current repository state.
-3. Use the current LEAP Recon Standard Operational Prompt from the LEAP framework repository:
-   `/prompts/leap-recon-standard.md`
-4. Use source-of-truth documents identified by the repository-level `AGENTS.md`.
-5. Perform the Recon Baseline Freshness Check using repository AGENTS.md, baseline metadata if present, source-truth docs, and relevant repo reality.
-6. Return Recon only.
-7. Do not implement code changes.
-8. Do not generate the final LEAP implementation prompt unless the user asks after Recon.
-
-LEAP Charter is not required before every Recon. If the baseline is fresh enough, continue Recon. If minor drift exists, continue and disclose the limitation. If material drift exists, ask whether to run Brownfield Charter or LEAP Governance, continue with limited scope, or defer reconciliation. If source-truth conflict would make Recon unsafe or misleading, stop and recommend reconciliation.
-
-If the LEAP standard prompt, `docs/leap.md`, or repository-level `AGENTS.md` cannot be read, stop and explain what source is unavailable.
-
-The user should not need to paste full framework prompt standards when using standard AGENTS.md behavior.
-
----
-
-## Planning Standard
-
-For meaningful work, produce a short plan before implementation.
-
-A useful plan should identify:
-
-- The likely files or modules to inspect/change.
-- The implementation sequence.
-- Tests or checks to run.
-- Compatibility concerns.
-- Documentation updates.
-- Stop conditions or decisions that require the user.
-
-Avoid excessive planning for small, obvious changes.
-
----
-
-## Implementation Standard
-
-When changing code:
-
-- Reuse existing patterns before introducing new ones.
-- Keep changes scoped to the requested task.
-- Prefer small, reviewable units.
-- Preserve backward compatibility unless explicitly told otherwise.
-- Do not rename public interfaces without a clear reason.
-- Do not introduce new dependencies without justification.
-- Do not mix unrelated refactors into feature work.
-- Do not duplicate business logic, schemas, or validation rules.
-- Prefer clear, boring, maintainable code over clever code.
-- Keep behavior deterministic where practical.
-- Handle errors explicitly.
-- Preserve existing security, privacy, and auditability boundaries.
-
----
-
-## LEAP Layer Discipline
-
-When a task references a layer, phase, milestone, or subsection:
-
-- Treat that boundary as the implementation scope.
-- Do not skip ahead into later layers unless necessary for compatibility.
-- Do not silently implement adjacent layers.
-- Preserve earlier layer behavior unless the task explicitly revises it.
-- Commit or summarize work by the requested layer/subsection boundary when asked.
-
-If the requested layer depends on unfinished prior work, call that out clearly and either:
-
-- implement the minimum safe prerequisite, or
-- stop and ask if the dependency changes scope materially.
-
----
-
-## House Standard Prompt Behavior
-
-When the user provides a House Standard, LHS, LEAP, or Codex implementation prompt:
-
-- Treat it as the task contract.
-- Follow the requested model/reasoning/plan-mode assumptions where applicable.
-- Reconcile the prompt against the repository before editing.
-- Push back if the prompt conflicts with existing architecture, security, data integrity, or documented product intent.
-- Prefer staged implementation over broad rewrites.
-- Keep changes modular, testable, and documented.
-
----
-
-## Questions and Stop Conditions
-
-Ask a question before proceeding only when moving forward would create meaningful risk.
+## Hard stops
 
 Stop and ask before:
 
-- Destructive production-like data changes.
-- Dropping or overwriting user data.
-- Weakening authentication or authorization.
-- Exposing secrets or credentials.
-- Adding paid external services.
-- Adding major production dependencies.
-- Changing public API contracts without migration.
-- Replacing major architecture instead of extending it.
-- Guessing business rules that materially affect user-facing behavior.
-- Implementing a security-sensitive shortcut.
-- Committing large unrelated changes.
-- Making irreversible git operations.
+- destructive or irreversible data changes, including edits to applied migrations
+- auth, permission, security, privacy, billing, or identity changes
+- changing public contracts, APIs, schemas, or paths
+- acting on a business rule that is unclear and would change the result
+- new dependencies, paid services, or major Architecture replacement
+- treating archived docs as current truth
+- irreversible Git operations or discarding work you do not own
+- pushing, publishing, or any other outward-facing action, unless a recorded standing approval covers it
+- any repository-specific stop condition
 
-If the project is explicitly a prototype or POC, destructive changes may be acceptable, but still call out the risk before doing them.
+Approval comes from the user or the owner the repository names.
 
----
+## Honest verification
 
-## Testing and Validation
+Use **Plan → Do → Check** for every assignment, including delegated work. Confirm scope, outcome, and checks before acting. Verify output against scope and outcome before handoff. Raise material concerns about any step. Fix and recheck within scope. Parents verify integration.
 
-After implementation:
+Run relevant repository checks on the cheapest capable surface without weakening the Definition of Done. Report exactly one state:
 
-- Run the most relevant available tests/checks.
-- Prefer targeted tests first, then broader checks when practical.
-- Add or update tests when behavior changes.
-- Do not claim tests passed if they were not run.
-- If tests cannot be run, explain why.
-- If tests fail, investigate and report the failure honestly.
-- Do not hide known regressions.
+- **Execution verified**: every required check ran and passed.
+- **Partially verified**: named required checks are still pending.
+- **Implemented — execution unverified**: required checks did not run.
+- **Failed**: a required check failed, the diff exceeds authorized scope, or a hard stop was crossed.
 
-Common validation categories:
+Completion requires passing all required checks.
 
-- Unit tests.
-- Integration/API tests.
-- Typecheck.
-- Lint.
-- Build.
-- Formatting.
-- Migration checks.
-- Manual smoke test notes.
+## Handoff
 
-Use the repository’s actual commands, not generic commands, whenever possible.
+Report changed files, deviations, results, skip reasons, verification, stops, and follow-ups. See `Run LEAP Validation`.
 
----
+Draft proactive follow-ups by default: https://github.com/mcataloe/leap_framework/blob/main/docs/proactive-work-discovery.md.
 
-## Documentation Standard
+<!-- LEAP_MANAGED_SECTION_END -->
 
-Update documentation when a change affects:
-
-- Setup or local development.
-- Public behavior.
-- User workflows.
-- API contracts.
-- Data models.
-- Environment variables.
-- Security assumptions.
-- Architecture.
-- Layer strategy.
-- Operational commands.
-
-Keep docs concise and close to the changed behavior.
-
----
-
-## Git and Commit Standard
-
-When asked to commit:
-
-- Commit only coherent, reviewable units.
-- Use the requested layer/subsection title when provided.
-- Do not bundle unrelated work.
-- Do not commit generated junk, secrets, local env files, dependency caches, or unrelated formatting churn.
-- Check `git status` before committing.
-- Include a clear commit message.
-
-Preferred LEAP commit message shape:
-
-`Layer X — Short Descriptive Title`
-
-Examples:
-
-`Layer 6C — Versioning, Review, and Submitted-State Workflow`
-
-`Layer 8A — Integration Provider Contracts`
-
-If the user asks for sequential layer work, complete one subsection, validate it, commit it if requested, then proceed to the next subsection.
-
----
-
-## Final Response Standard
-
-At completion, summarize:
-
-- What changed.
-- Files or areas touched.
-- Tests/checks run.
-- Any tests/checks not run.
-- Risks or follow-ups.
-- Whether the work stayed within the requested layer/scope.
-
-Be direct. Do not oversell the result.
-
----
-
-## Do Not Do
-
-Do not:
-
-- Invent project requirements.
-- Fabricate test results.
-- Ignore existing docs.
-- Replace established architecture without cause.
-- Add dependencies casually.
-- Hide uncertainty.
-- Implement broad refactors under a narrow task.
-- Weaken security to make tests pass.
-- Commit secrets or `.env` files.
-- Treat AI-generated assumptions as source of truth.
-- Continue past a serious unresolved ambiguity.
-
-<!-- LEAP_MASTER_GLOBAL_SECTION_END -->
-
----
-
-<!-- LEAP_MASTER_REPO_SECTION_START: EDIT THIS SECTION ONLY DURING REPO POPULATION -->
+<!-- LEAP_PROJECT_SECTION_BEGIN -->
 
 # Repository AGENTS.md - VerifyForGood / Charity Status API
 
@@ -726,6 +525,7 @@ Do not create new strategy, baseline, or roadmap docs unless explicitly asked or
 
 ## Commit, Branch, PR, and CI Expectations
 
+- **Standing approval (Matthew, 2027-01-01):** Agents may push branches, open pull requests, and merge them into main once checks pass, without asking.
 - Check `git status` before committing.
 - Keep commits scoped to one coherent LEAP unit or documented phase.
 - Use the layer/subsection name in commit messages when provided.
@@ -787,4 +587,8 @@ Given this project's Rapid Prototype status, a feature may be "done enough" when
 
 "Done enough" does NOT mean production-ready, legally authoritative, complete, secure at scale, or suitable for real financial or compliance decisions, unless that bar is separately established and validated for the specific change.
 
-<!-- LEAP_MASTER_REPO_SECTION_END -->
+<!-- LEAP_PROJECT_SECTION_END -->
+
+<!-- LEAP_LOCAL_OVERRIDES_BEGIN -->
+<!-- Optional local team or developer notes. Keep durable project guidance in the project section. -->
+<!-- LEAP_LOCAL_OVERRIDES_END -->
