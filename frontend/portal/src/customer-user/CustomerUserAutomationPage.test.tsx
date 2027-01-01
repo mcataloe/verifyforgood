@@ -48,7 +48,7 @@ describe("CustomerUserAutomationPage", () => {
       target: { value: "Primary automation key" },
     });
     fireEvent.change(screen.getByLabelText("API key expiration date"), {
-      target: { value: "2026-12-31" },
+      target: { value: "2099-12-31" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add API key" }));
 
@@ -108,7 +108,7 @@ describe("CustomerUserAutomationPage", () => {
       target: { value: "Background sync client" },
     });
     fireEvent.change(screen.getByLabelText("OAuth client expiration date"), {
-      target: { value: "2026-12-31" },
+      target: { value: "2099-12-31" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add OAuth client" }));
 
