@@ -525,6 +525,7 @@ Do not create new strategy, baseline, or roadmap docs unless explicitly asked or
 
 ## Commit, Branch, PR, and CI Expectations
 
+- **Standing approval (Matthew, 2027-01-01):** Agents may push branches, open pull requests, and merge them into main once checks pass, without asking.
 - Check `git status` before committing.
 - Keep commits scoped to one coherent LEAP unit or documented phase.
 - Use the layer/subsection name in commit messages when provided.
