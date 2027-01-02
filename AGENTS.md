@@ -1,11 +1,11 @@
 <!--
 LEAP_AGENT_PACK_TEMPLATE:
   template: combined
-  version: 0.23.0
+  version: 0.24.0
   compatible_leap_framework: ">=0.1.0 <1.0.0"
   source: https://github.com/mcataloe/leap_framework/tree/main/agent-pack
-  last_updated: 2027-01-01
-  local_modification_notes: Upgraded from the early combined local trial template to LEAP Framework 0.23.0 on 2027-01-01. Section markers renamed; project guidance kept.
+  last_updated: 2027-01-02
+  local_modification_notes: Upgraded from the early combined local trial template to LEAP Framework 0.23.0 on 2027-01-01. Section markers renamed; project guidance kept. Checked against 0.24.0 on 2027-01-02; the managed section did not change.
 END_LEAP_AGENT_PACK_TEMPLATE
 -->
 
